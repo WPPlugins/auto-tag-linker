@@ -3,7 +3,7 @@
  * Plugin Name: Auto Tag Linker
  * Plugin URI: https://sesolibre.com/2024/10/24/plugin-wordpress-auto-tag-linker/
  * Description: Automatically links words in your posts to their tag archives or to the URLs you choose.
- * Version: 1.5.1
+ * Version: 1.5.2
  * Requires at least: 5.0
  * Requires PHP: 7.0
  * Author: Eduardo Llaguno
@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'AUTO_TAG_LINKER_VERSION', '1.5.1' );
+define( 'AUTO_TAG_LINKER_VERSION', '1.5.2' );
 
 /**
  * Main plugin class.
@@ -29,6 +29,10 @@ class AutoTagLinker {
 	const GROUP      = 'auto_tag_linker_options';
 	const TAGS_CACHE = 'auto_tag_linker_tags';
 	const META_OFF   = '_disable_auto_linking';
+
+	// Names used by some 1.4x releases; read so that nothing is lost on update.
+	const LEGACY_OPTION   = 'autotaglink_settings';
+	const LEGACY_META_OFF = '_autotaglink_disable_auto_linking';
 
 	/**
 	 * Elements whose text is never linked.
@@ -70,6 +74,8 @@ class AutoTagLinker {
 
 	public function __construct() {
 		add_action( 'init', array( $this, 'load_textdomain' ) );
+		// Late, so that custom post types are already registered.
+		add_action( 'init', array( $this, 'import_legacy_settings' ), 99 );
 
 		// Keep the tag cache in sync with the tag list.
 		add_action( 'created_post_tag', array( __CLASS__, 'flush_tag_cache' ) );
@@ -92,6 +98,42 @@ class AutoTagLinker {
 		// auto-loads language packs installed from translate.wordpress.org.
 		// phpcs:ignore PluginCheck.CodeAnalysis.DiscouragedFunctions.load_plugin_textdomainFound
 		load_plugin_textdomain( 'auto-tag-linker', false, dirname( plugin_basename( __FILE__ ) ) . '/languages' );
+	}
+
+	/**
+	 * Import the settings stored by the 1.4x releases that used another option
+	 * name. Runs once: "link_underline" only exists in settings saved by 1.5.1
+	 * or later. The old option is kept so the update can be rolled back.
+	 */
+	public function import_legacy_settings() {
+		$legacy = get_option( self::LEGACY_OPTION, false );
+		if ( ! is_array( $legacy ) ) {
+			return;
+		}
+		$current = get_option( self::OPTION, false );
+		if ( is_array( $current ) && array_key_exists( 'link_underline', $current ) ) {
+			return;
+		}
+
+		// Closest appearance options to the old free-form CSS.
+		$css                      = isset( $legacy['custom_css'] ) ? (string) $legacy['custom_css'] : '';
+		$legacy['link_underline'] = '' === $css || preg_match( '/text-decoration:\s*underline/i', $css ) ? 'hover' : 'none';
+		if ( preg_match( '/(?<![\w-])color:\s*(#(?:[0-9a-f]{6}|[0-9a-f]{3}))\b/i', $css, $m ) ) {
+			$legacy['link_color']        = 'custom';
+			$legacy['link_custom_color'] = $m[1];
+		}
+
+		update_option( self::OPTION, $this->sanitize_settings( $legacy ) );
+	}
+
+	/**
+	 * Whether auto-linking is disabled for a post.
+	 *
+	 * @param int $post_id Post ID.
+	 * @return bool
+	 */
+	private function is_disabled_for( $post_id ) {
+		return get_post_meta( $post_id, self::META_OFF, true ) || get_post_meta( $post_id, self::LEGACY_META_OFF, true );
 	}
 
 	public function add_admin_menu() {
@@ -201,7 +243,7 @@ class AutoTagLinker {
 		}
 
 		$post = get_post();
-		if ( ! $post || get_post_meta( $post->ID, self::META_OFF, true ) ) {
+		if ( ! $post || $this->is_disabled_for( $post->ID ) ) {
 			return $content;
 		}
 
@@ -636,10 +678,9 @@ class AutoTagLinker {
 
 	public function render_meta_box( $post ) {
 		wp_nonce_field( 'atl_meta_box', 'atl_meta_box_nonce' );
-		$value = get_post_meta( $post->ID, self::META_OFF, true );
 		?>
 		<label>
-			<input type="checkbox" name="disable_auto_linking" value="1" <?php checked( $value, '1' ); ?>>
+			<input type="checkbox" name="disable_auto_linking" value="1" <?php checked( $this->is_disabled_for( $post->ID ) ); ?>>
 			<?php esc_html_e( 'Disable auto-linking for this post', 'auto-tag-linker' ); ?>
 		</label>
 		<?php
@@ -671,6 +712,7 @@ class AutoTagLinker {
 			return;
 		}
 
+		delete_post_meta( $post_id, self::LEGACY_META_OFF );
 		if ( isset( $_POST['disable_auto_linking'] ) ) {
 			update_post_meta( $post_id, self::META_OFF, '1' );
 		} else {
@@ -691,6 +733,10 @@ add_action( 'plugins_loaded', 'auto_tag_linker_init' );
  * Activation: store default settings once.
  */
 function auto_tag_linker_activate() {
+	// Settings from an older release are imported on "init" instead.
+	if ( is_array( get_option( AutoTagLinker::LEGACY_OPTION, false ) ) ) {
+		return;
+	}
 	add_option( AutoTagLinker::OPTION, AutoTagLinker::defaults() );
 }
 register_activation_hook( __FILE__, 'auto_tag_linker_activate' );

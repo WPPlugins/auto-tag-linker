@@ -4,7 +4,7 @@ Tags: tags, internal links, auto link, seo, linking
 Requires at least: 5.0
 Tested up to: 7.2
 Requires PHP: 7.0
-Stable tag: 1.5.1
+Stable tag: 1.5.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -64,6 +64,9 @@ The tag list is cached and only the tags that actually appear in each post are p
 
 == Changelog ==
 
+= 1.5.2 =
+* Fixed: settings and per-post exclusions saved by version 1.43 were ignored after updating. They are now imported, including the link color and underline from the old custom CSS.
+
 = 1.5.1 =
 * The free-form "Custom CSS" setting was replaced by link appearance options (underline, color and bold). The plugin generates the CSS itself and only for its own links. For further styling, use the Additional CSS tool included in WordPress.
 
@@ -84,6 +87,9 @@ The tag list is cached and only the tags that actually appear in each post are p
 * Improved HTML processing.
 
 == Upgrade Notice ==
+
+= 1.5.2 =
+Keeps your word list, blacklist and per-post exclusions when updating from 1.43.
 
 = 1.5.1 =
 "Custom CSS" was replaced by link appearance options. If you used custom CSS, move it to Appearance → Customize → Additional CSS.
